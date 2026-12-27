@@ -16,6 +16,8 @@ countdown-seconds: 10
 # How the server comes back after the reset was requested. The world is replaced while the server starts.
 #   stop     stop the server; a start script with a loop, systemd, Docker or a hosting panel starts it again
 #   restart  use the restart script configured in Paper. Do not combine it with a loop: two servers would run.
+#   external another plugin replaces the world; see "For plugin developers" in the README. The settings archive and
+#            carry-over are not used. Without such a plugin the reset never finishes and nobody can join.
 after-reset: stop
 
 archive:

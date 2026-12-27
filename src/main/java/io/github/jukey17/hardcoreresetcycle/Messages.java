@@ -51,7 +51,7 @@ final class Messages {
 	}
 
 	TagResolver reason(Run run) {
-		return Placeholder.component("reason", get(run.decided().message));
+		return Placeholder.component("reason", run.forcedReason() != null ? Component.text(run.forcedReason()) : get(run.decided().message));
 	}
 
 	TagResolver yesNo(String key, boolean value) {

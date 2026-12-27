@@ -1,5 +1,13 @@
 package io.github.jukey17.hardcoreresetcycle;
 
+import io.github.jukey17.hardcoreresetcycle.api.HardcoreReset;
+import io.github.jukey17.hardcoreresetcycle.api.HardcoreRun;
+import io.github.jukey17.hardcoreresetcycle.api.ParticipantDeathEvent;
+import io.github.jukey17.hardcoreresetcycle.api.RunChangeEvent;
+import io.github.jukey17.hardcoreresetcycle.api.RunEndEvent;
+import io.github.jukey17.hardcoreresetcycle.api.SpectateStartEvent;
+import io.github.jukey17.hardcoreresetcycle.api.WaitingEvent;
+import io.github.jukey17.hardcoreresetcycle.api.WorldResetEvent;
 import io.papermc.paper.command.brigadier.BasicCommand;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import java.io.IOException;
@@ -7,11 +15,13 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
+import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.InvalidConfigurationException;
@@ -24,7 +34,9 @@ import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitRunnable;
 
 /** Decides when a run is over, announces it, and stops the server so that ResetBootstrap can replace the world. */
 public final class HardcoreResetPlugin extends JavaPlugin implements Listener {
@@ -37,6 +49,8 @@ public final class HardcoreResetPlugin extends JavaPlugin implements Listener {
 	private Spectating spectating;
 	private Path world;
 	private Run run;
+	/** Shown for the run in the messages; another plugin can replace it. */
+	private String label;
 	/** Deaths before this index have been announced. */
 	private int handled;
 	/** Read by the login threads. True from the decision until the server stops. */
@@ -77,10 +91,12 @@ public final class HardcoreResetPlugin extends JavaPlugin implements Listener {
 		}
 		refusal = messages.get("refused");
 		handled = run.deaths().size();
+		label = Integer.toString(run.number);
 		spectating = new Spectating(this, messages);
 		getServer().getPluginManager().registerEvents(this, this);
 		getServer().getPluginManager().registerEvents(spectating, this);
 		registerCommand("hardcore", "Shows or ends the run", new HardcoreCommand());
+		getServer().getServicesManager().register(HardcoreReset.class, new Api(), this, ServicePriority.Normal);
 		warn();
 		Bukkit.getScheduler().runTaskTimer(this, () -> {
 			if (unsaved) {
@@ -96,14 +112,18 @@ public final class HardcoreResetPlugin extends JavaPlugin implements Listener {
 			closing = true;
 			getLogger().warning("this world belongs to a finished run, so nobody can join; /hardcore reset confirm replaces it with a new one");
 		} else if (run.decided() != null) {
-			// Decided, but the server stopped before the request.
-			close();
+			// Decided, but the server stopped before the request. In the first tick, when every plugin is there.
+			closing = true;
+			Bukkit.getScheduler().runTask(this, this::close);
 		}
 	}
 
 	private void warn() {
 		if (!Bukkit.isHardcore()) {
 			getLogger().warning("hardcore=true is not set in server.properties; deaths count, but the game does not show hardcore hearts");
+		}
+		if (settings.after() == Settings.AfterReset.EXTERNAL) {
+			return;
 		}
 		Path level = world.toAbsolutePath().normalize();
 		for (World w : Bukkit.getWorlds()) {
@@ -122,6 +142,44 @@ public final class HardcoreResetPlugin extends JavaPlugin implements Listener {
 
 	boolean closing() {
 		return closing;
+	}
+
+	private HardcoreRun snapshot() {
+		return new HardcoreRun(run.id, run.number, run.started, Bukkit.getWorlds().getFirst().getSeed(), run.joined(),
+				run.deaths().stream().map(d -> new HardcoreRun.Death(d.id(), d.name(), d.time(),
+						Optional.ofNullable(d.position()).map(p -> new HardcoreRun.Position(p.world(), p.x(), p.y(), p.z())))).toList(),
+				Optional.ofNullable(run.endEnteredAt()), Optional.ofNullable(run.decided()).map(r -> HardcoreRun.Reason.valueOf(r.name())), run.requested());
+	}
+
+	/** Saves the run and tells other plugins about the change. */
+	private void changed() {
+		save();
+		new RunChangeEvent(snapshot()).callEvent();
+	}
+
+	/** Calls the event and goes on when its listeners are ready: at once, or in a later tick. */
+	private void await(WaitingEvent event, Runnable then) {
+		event.callEvent();
+		if (event.isReady()) {
+			then.run();
+			return;
+		}
+		new BukkitRunnable() {
+			private int left = WaitingEvent.MAX_WAIT_SECONDS * (int) SECOND;
+
+			@Override
+			public void run() {
+				boolean ready = event.isReady();
+				if (!ready && --left > 0) {
+					return;
+				}
+				cancel();
+				if (!ready) {
+					getLogger().warning("going on although a plugin is not ready after " + WaitingEvent.MAX_WAIT_SECONDS + " s: " + event.getEventName());
+				}
+				then.run();
+			}
+		}.runTaskTimer(this, 1, 1);
 	}
 
 	/** A failure is logged once and tried again every second; the game goes on with the run in memory. */
@@ -153,7 +211,7 @@ public final class HardcoreResetPlugin extends JavaPlugin implements Listener {
 			return;
 		}
 		if (!player.hasPermission(EXEMPT) && run.join(player.getUniqueId())) {
-			save();
+			changed();
 		}
 		checkEnd(player);
 	}
@@ -165,7 +223,7 @@ public final class HardcoreResetPlugin extends JavaPlugin implements Listener {
 
 	private void checkEnd(Player player) {
 		if (player.getWorld().getEnvironment() == World.Environment.THE_END && !player.hasPermission(EXEMPT) && run.enterEnd(Instant.now())) {
-			save();
+			changed();
 			if (!closing && settings.rule() == Rule.FIRST_DEATH_UNTIL_END) {
 				Bukkit.broadcast(messages.get("end-entered"));
 			}
@@ -180,14 +238,17 @@ public final class HardcoreResetPlugin extends JavaPlugin implements Listener {
 		}
 		// A death in the End counts under the rule of the End, whichever event came first.
 		checkEnd(player);
-		if (!run.die(new Run.Death(player.getUniqueId(), player.getName(), Instant.now()))) {
+		Location at = player.getLocation();
+		if (!run.die(new Run.Death(player.getUniqueId(), player.getName(), Instant.now(),
+				new Run.Position(at.getWorld().getKey().asString(), at.getBlockX(), at.getBlockY(), at.getBlockZ())))) {
 			return;
 		}
 		// Decided at once: a player who enters the End or joins later in this tick must not change the outcome.
 		run.decide(settings.rule());
 		closing = run.decided() != null;
 		// Saved before anything else can happen, so a disconnect or a crash does not lose the death.
-		save();
+		changed();
+		new ParticipantDeathEvent(snapshot(), player).callEvent();
 		Bukkit.getScheduler().runTask(this, this::handleDeaths);
 	}
 
@@ -197,7 +258,9 @@ public final class HardcoreResetPlugin extends JavaPlugin implements Listener {
 		if (dead == handled) {
 			return;
 		}
+		run.stamp(handled, Instant.now());
 		handled = dead;
+		changed();
 		if (closing) {
 			close();
 		} else {
@@ -219,14 +282,25 @@ public final class HardcoreResetPlugin extends JavaPlugin implements Listener {
 			return;
 		}
 		player.setGameMode(GameMode.SPECTATOR);
+		if (run.isPlaced(player.getUniqueId())) {
+			if (!closing) {
+				spectating.remind(player);
+			}
+			return;
+		}
+		await(new SpectateStartEvent(snapshot(), player), () -> startWatching(player));
+	}
+
+	private void startWatching(Player player) {
+		if (!player.isOnline() || player.isDead()) {
+			return;
+		}
 		if (run.place(player.getUniqueId())) {
 			save();
 			spectating.begin(player);
 			if (!closing) {
 				spectating.introduce(player);
 			}
-		} else if (!closing) {
-			spectating.remind(player);
 		}
 	}
 
@@ -239,18 +313,44 @@ public final class HardcoreResetPlugin extends JavaPlugin implements Listener {
 		counting = true;
 		spectating.hideHints();
 		Bukkit.broadcast(messages.get("decided", messages.reason(run), messages.names(run, Integer.MAX_VALUE), Messages.value("run", run.number),
-				Messages.value("seed", Bukkit.getWorlds().getFirst().getSeed())));
-		new Countdown(messages, run, settings.countdown(), this::finish).runTaskTimer(this, 0, SECOND);
+				Messages.value("label", label), Messages.value("seed", Bukkit.getWorlds().getFirst().getSeed())));
+		new Countdown(messages, run, label, settings.countdown(), this::finish).runTaskTimer(this, 0, SECOND);
 	}
 
 	private void finish() {
-		Component message = messages.get("kick", messages.reason(run), messages.names(run, 10));
+		settle(() -> await(new RunEndEvent(snapshot()), () -> settle(this::disconnect)));
+	}
+
+	/** Someone may have died in this very tick; that death is complete only in the next one. */
+	private void settle(Runnable then) {
+		if (handled < run.deaths().size()) {
+			Bukkit.getScheduler().runTask(this, () -> settle(then));
+		} else {
+			then.run();
+		}
+	}
+
+	private void disconnect() {
+		Component message = messages.get("kick", messages.reason(run), messages.names(run, 10), Messages.value("run", run.number), Messages.value("label", label));
 		List.copyOf(Bukkit.getOnlinePlayers()).forEach(p -> p.kick(message));
 		request();
 	}
 
 	/** Repeated until it works: everyone has been disconnected, so nothing else would end the run. */
 	private void request() {
+		if (settings.after() == Settings.AfterReset.EXTERNAL) {
+			WorldResetEvent event = new WorldResetEvent(snapshot());
+			event.callEvent();
+			if (!event.isAccepted()) {
+				getLogger().severe("after-reset is external, but no plugin has taken over the reset; trying again in 10 s");
+				Bukkit.getScheduler().runTaskLater(this, this::request, 10 * SECOND);
+				return;
+			}
+			run.markRequested();
+			changed();
+			getLogger().info("run " + run.number + " is over; another plugin resets the world");
+			return;
+		}
 		try {
 			// The bootstrapper moves the world only when this file says that the run is over.
 			Store.save(world, run);
@@ -261,9 +361,9 @@ public final class HardcoreResetPlugin extends JavaPlugin implements Listener {
 			return;
 		}
 		run.markRequested();
-		save();
+		changed();
 		getLogger().info("run " + run.number + " is over; the world is replaced when the server starts again");
-		if (settings.restart()) {
+		if (settings.after() == Settings.AfterReset.RESTART) {
 			Bukkit.restart();
 		} else {
 			Bukkit.shutdown();
@@ -280,28 +380,56 @@ public final class HardcoreResetPlugin extends JavaPlugin implements Listener {
 		}
 	}
 
+	/** Ends the run, whoever is alive. */
+	private void force(String reason) {
+		run.force(reason);
+		closing = true;
+		changed();
+		close();
+	}
+
+	private final class Api implements HardcoreReset {
+		@Override
+		public HardcoreRun run() {
+			return snapshot();
+		}
+
+		@Override
+		public boolean reset(String reason) {
+			if (closing) {
+				return false;
+			}
+			getLogger().info("another plugin ends run " + run.number);
+			force(reason);
+			return true;
+		}
+
+		@Override
+		public void setLabel(String text) {
+			label = text == null ? Integer.toString(run.number) : text;
+		}
+	}
+
 	private final class HardcoreCommand implements BasicCommand {
 		@Override
 		public void execute(CommandSourceStack source, String[] args) {
 			CommandSender sender = source.getSender();
 			String line = String.join(" ", args);
 			switch (line) {
-				case "", "status" -> sender.sendMessage(messages.get("status", Messages.value("run", run.number), Messages.value("joined", run.joinedCount()),
+				case "", "status" -> sender.sendMessage(messages.get("status", Messages.value("run", run.number), Messages.value("label", label),
+						Messages.value("id", run.id), Messages.value("joined", run.joinedCount()),
 						Messages.value("dead", run.deaths().size()), messages.names(run, 10), messages.yesNo("end", run.endEntered()),
-						messages.yesNo("closing", closing)));
+						messages.yesNo("closing", closing), messages.yesNo("requested", run.requested())));
 				case "reset", "reset confirm" -> {
 					if (!sender.hasPermission(RESET)) {
 						sender.sendMessage(messages.get("no-permission"));
 					} else if (closing && !(run.requested() && !counting)) {
 						sender.sendMessage(messages.get("already-closing"));
 					} else if (line.equals("reset")) {
-						sender.sendMessage(messages.get("confirm", Messages.value("run", run.number)));
+						sender.sendMessage(messages.get("confirm", Messages.value("run", run.number), Messages.value("label", label)));
 					} else {
 						getLogger().info(sender.getName() + " ends run " + run.number);
-						run.force();
-						closing = true;
-						save();
-						close();
+						force(null);
 					}
 				}
 				default -> sender.sendMessage(messages.get("usage"));

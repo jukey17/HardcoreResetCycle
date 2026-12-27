@@ -24,10 +24,10 @@ final class Countdown extends BukkitRunnable {
 	private final BossBar bar = BossBar.bossBar(Component.empty(), 1, BossBar.Color.RED, BossBar.Overlay.PROGRESS);
 	private int left;
 
-	Countdown(Messages messages, Run run, int seconds, Runnable finished) {
+	Countdown(Messages messages, Run run, String label, int seconds, Runnable finished) {
 		this.messages = messages;
 		this.cause = messages.get("countdown-subtitle", messages.reason(run));
-		this.summary = messages.get("countdown-actionbar", messages.names(run, NAMES));
+		this.summary = messages.get("countdown-actionbar", messages.names(run, NAMES), Messages.value("label", label));
 		this.finished = finished;
 		this.seconds = seconds;
 		this.left = seconds;

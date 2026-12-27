@@ -41,7 +41,7 @@ class WorldResetTest {
 	private Run finished(int id) throws IOException {
 		write(world.resolve("level.dat"), "level " + id);
 		Run run = new Run(id, id, Instant.EPOCH);
-		run.die(new Run.Death(new UUID(0, 1), "p", Instant.EPOCH));
+		run.die(new Run.Death(new UUID(0, 1), "p", Instant.EPOCH, null));
 		run.decide(Rule.FIRST_DEATH);
 		Store.save(world, run);
 		return run;

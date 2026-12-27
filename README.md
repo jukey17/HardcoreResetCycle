@@ -52,7 +52,7 @@ The settings are in `plugins/HardcoreResetCycle/config.yml` and are read when th
 | `language` | `en` | The message file in `lang/`. `en` and `ja` are included and can be edited |
 | `rule` | `first-death-until-end` | `first-death`: reset when one participant dies. `all-dead`: reset when every participant has died. `first-death-until-end`: one death until anyone enters the End, everyone from then on |
 | `countdown-seconds` | `10` | Seconds until the reset (0 to 300) |
-| `after-reset` | `stop` | `stop`: stop the server. `restart`: use the restart script configured in Paper. Do not combine `restart` with the automatic restart from step 3, or two servers will run |
+| `after-reset` | `stop` | `stop`: stop the server. `restart`: use the restart script configured in Paper. Do not combine `restart` with the automatic restart from step 3, or two servers will run. `external`: another plugin resets the world, see [For plugin developers](#for-plugin-developers) |
 | `archive.directory` | `hardcore-archives` | Where finished worlds go. Must be on the same disk as the world |
 | `archive.keep` | `-1` | How many finished worlds to keep. `-1` keeps all of them. With 0 or more, older worlds beyond that number are **deleted** |
 | `carry-over` | `datapacks` | What to copy to the new world, as paths relative to the world directory |
@@ -77,6 +77,49 @@ By default, finished worlds keep accumulating, so watch your free disk space.
 - Settings in `dimensions/minecraft/<name>/paper-world.yml` are not carried over. Put them in `config/paper-world-defaults.yml`.
 - Only worlds that have this plugin's record and match the finished run are moved or deleted. If the world is a symbolic link or the archive directory is on another disk, the plugin moves nothing, logs an error and lets nobody join.
 - If you restore a finished world from the archive and start it, nobody can join. To continue playing it, stop the server, delete `hardcore_reset_cycle/` inside the world, and start again.
+
+## For plugin developers
+
+Other plugins can follow a run, delay a reset, and replace the world in their own way. None of this is needed for normal use. The API is the package `io.github.jukey17.hardcoreresetcycle.api` in the jar.
+
+Compile against the jar and declare the dependency in `paper-plugin.yml`:
+
+```yaml
+dependencies:
+  server:
+    HardcoreResetCycle:
+      load: BEFORE
+      required: true
+      join-classpath: true
+```
+
+`HardcoreReset` is registered in the `ServicesManager`. It returns the current run, ends the run with your own reason, and sets the text of `<label>` in the messages.
+
+| Event | When | What you can do |
+| --- | --- | --- |
+| `RunChangeEvent` | Every time the run has changed and was saved | Read the participants, the deaths and the state |
+| `ParticipantDeathEvent` | During the first death of a participant | |
+| `SpectateStartEvent` | Before a dead player is moved to a survivor | Delay it with `waitFor` |
+| `RunEndEvent` | After the countdown, before everyone is disconnected | Delay it with `waitFor` |
+| `WorldResetEvent` | Only with `after-reset: external`, after everyone was disconnected | Take over the reset with `accept` |
+
+`waitFor` takes a `CompletionStage`. The plugin waits for at most 30 seconds.
+
+With `after-reset: external` this plugin neither moves the world nor stops the server, and it does not use `archive` and `carry-over`. Your side has to stop the server, replace the world and start the server again. Nobody can join until then. For example, this leaves a request for a script:
+
+```java
+@EventHandler
+void onReset(WorldResetEvent event) {
+	try {
+		Files.writeString(Path.of("reset-request"), event.getRun().number() + "\n");
+		event.accept();
+	} catch (IOException e) {
+		getLogger().log(Level.SEVERE, "cannot write the request", e);
+	}
+}
+```
+
+While no plugin accepts the event, an error is logged and the event is called again every 10 seconds.
 
 ## Building
 

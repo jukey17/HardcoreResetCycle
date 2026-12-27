@@ -52,7 +52,7 @@
 | `language` | `en` | `lang/` にある文章のファイル。`en` と `ja` が付属し、書き換えられます |
 | `rule` | `first-death-until-end` | `first-death`: 1人の死亡でリセット。`all-dead`: 参加者全員の死亡でリセット。`first-death-until-end`: 誰かがエンドに入るまでは1人、入ったあとは全員 |
 | `countdown-seconds` | `10` | リセットまでの秒数（0〜300） |
-| `after-reset` | `stop` | `stop`: サーバーを止める。`restart`: Paper に設定した再起動スクリプトを使う。上の起動し直す仕組みと `restart` を一緒に使うと、サーバーが二重に起動します |
+| `after-reset` | `stop` | `stop`: サーバーを止める。`restart`: Paper に設定した再起動スクリプトを使う。上の起動し直す仕組みと `restart` を一緒に使うと、サーバーが二重に起動します。`external`: ワールドの作り直しをほかのプラグインに任せる（[プラグイン開発者向け](#プラグイン開発者向け)） |
 | `archive.directory` | `hardcore-archives` | 終わったワールドの置き場。ワールドと同じディスクに置きます |
 | `archive.keep` | `-1` | 残す数。`-1` はすべて残します。0以上にすると、超えた分の古いワールドを**削除**します |
 | `carry-over` | `datapacks` | 新しいワールドへ写すもの。ワールドのディレクトリからの相対パス |
@@ -77,6 +77,49 @@
 - `dimensions/minecraft/<名前>/paper-world.yml` の設定は引き継がれません。`config/paper-world-defaults.yml` に書いてください。
 - 移動や削除の対象は、このプラグインの記録があり、終わった回と一致するワールドだけです。ワールドがシンボリックリンクのときや、アーカイブの置き場が別のディスクのときは、何も動かさずにエラーを出し、誰も参加させません。
 - 終わったワールドをアーカイブから戻して起動すると、誰も参加できません。続きを遊ぶときは、サーバーを止めて、ワールドの中の `hardcore_reset_cycle/` を消してから起動します。
+
+## プラグイン開発者向け
+
+ほかのプラグインから、回の状態を読む、リセットを待たせる、ワールドを独自の方法で作り直す、といった連携ができます。普通に使うだけなら必要ありません。APIはjarの中の `io.github.jukey17.hardcoreresetcycle.api` パッケージです。
+
+jarを参照してコンパイルし、`paper-plugin.yml` に依存を書きます。
+
+```yaml
+dependencies:
+  server:
+    HardcoreResetCycle:
+      load: BEFORE
+      required: true
+      join-classpath: true
+```
+
+`HardcoreReset` を `ServicesManager` から取得できます。今の回を返すほか、独自の理由で回を終わらせたり、文章の `<label>` に入る表示名を設定したりできます。
+
+| イベント | 呼ばれるとき | できること |
+| --- | --- | --- |
+| `RunChangeEvent` | 回の状態が変わり、保存したあと | 参加者、死亡者、状態を読む |
+| `ParticipantDeathEvent` | 参加者がその回で最初に死んだとき | |
+| `SpectateStartEvent` | 死んだ人を生存者の近くへ移す前 | `waitFor` で待たせる |
+| `RunEndEvent` | カウントダウンのあと、全員を切断する前 | `waitFor` で待たせる |
+| `WorldResetEvent` | `after-reset: external` のときだけ、全員を切断したあと | `accept` でリセットを引き受ける |
+
+`waitFor` には `CompletionStage` を渡します。待つのは最大30秒です。
+
+`after-reset: external` にすると、このプラグインはワールドの移動もサーバーの停止も行わず、`archive` と `carry-over` も使いません。サーバーの停止、ワールドの作り直し、起動は、連携する側で行います。それまでは誰も参加できません。スクリプトへの依頼をファイルに書く例です。
+
+```java
+@EventHandler
+void onReset(WorldResetEvent event) {
+	try {
+		Files.writeString(Path.of("reset-request"), event.getRun().number() + "\n");
+		event.accept();
+	} catch (IOException e) {
+		getLogger().log(Level.SEVERE, "cannot write the request", e);
+	}
+}
+```
+
+引き受けるプラグインがないあいだは、エラーを出して、10秒ごとにイベントを呼び直します。
 
 ## ビルド
 
