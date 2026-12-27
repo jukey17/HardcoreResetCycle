@@ -17,7 +17,7 @@
 
 ワールドを置き換えるプラグインなので、すでに遊んでいるワールドがあるときは、先にバックアップを取ってください。
 
-1. `HardcoreResetCycle-0.1.0.jar` をサーバーの `plugins/` に置きます。
+1. [Releases](https://github.com/jukey17/HardcoreResetCycle/releases/latest) から `HardcoreResetCycle-<バージョン>.jar` をダウンロードし、サーバーの `plugins/` に置きます。
 2. `server.properties` で `hardcore=true` にします。`level-seed` を空にすると毎回違うワールド、値を入れると毎回同じシードのワールドになります。
 3. サーバーが止まったら、また起動するようにします。Docker の `restart: always`、systemd の `Restart=always`、ホスティングの自動再起動、または次のような起動スクリプトを使います。
 
@@ -70,11 +70,24 @@
 
 ## ビルド
 
-Java 25 と Gradle 9.1 以降で、次を実行します。`build/libs/` にjarができます。
+Java 25 で、次を実行します。`build/libs/` にjarができます。
 
 ```bash
-gradle build
+./gradlew build
 ```
+
+## リリース
+
+1. `gradle.properties` の `version` を新しいバージョンにして、`main` に入れます。
+2. `main` のそのコミットに、`v` を付けた同じバージョンのタグを付けてpushします。
+
+   ```bash
+   git switch main && git pull
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
+
+GitHub Actionsがテストとビルドを行い、jarとそのSHA-256を付けたReleaseを公開します。タグと `version` が違うときや、テストに失敗したときは公開しません。`0.2.0-beta.1` のようにハイフンの付いたバージョンは、プレリリースになります。
 
 ## ライセンス
 
