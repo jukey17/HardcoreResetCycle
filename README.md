@@ -78,16 +78,9 @@ Java 25 で、次を実行します。`build/libs/` にjarができます。
 
 ## リリース
 
-1. `gradle.properties` の `version` を新しいバージョンにして、`main` に入れます。
-2. `main` のそのコミットに、`v` を付けた同じバージョンのタグを付けてpushします。
+`gradle.properties` の `version` を新しいバージョンにして、`main` に入れます。
 
-   ```bash
-   git switch main && git pull
-   git tag v0.1.0
-   git push origin v0.1.0
-   ```
-
-GitHub Actionsがテストとビルドを行い、jarとそのSHA-256を付けたReleaseを公開します。タグと `version` が違うときや、テストに失敗したときは公開しません。`0.2.0-beta.1` のようにハイフンの付いたバージョンは、プレリリースになります。
+GitHub Actionsがテストとビルドを行い、`v0.1.0` のようなタグを作って、jarとそのSHA-256を付けたReleaseを公開します。同じバージョンのタグがすでにあるときや、テストに失敗したときは公開しません。`0.2.0-beta.1` のようにハイフンの付いたバージョンは、プレリリースになります。
 
 ## ライセンス
 
