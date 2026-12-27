@@ -1,87 +1,97 @@
 # HardcoreResetCycle
 
-ハードコアのサーバーを、死亡のたびに新しいワールドで遊び直せるようにする [Paper](https://papermc.io/) のプラグインです。
+English | [日本語](README_ja.md)
 
-1. 参加者が死ぬと、理由と死亡者を告知し、カウントダウンのあとに全員を切断してサーバーを止めます。
-2. 次の起動で、サーバーがワールドを開く前に、終わったワールドを `hardcore-archives/` へ移します。
-3. 新しいワールドで次の回が始まります。
+[![Build and tests](https://img.shields.io/github/actions/workflow/status/jukey17/HardcoreResetCycle/release.yml?branch=main&label=build%20%26%20tests)](https://github.com/jukey17/HardcoreResetCycle/actions/workflows/release.yml?query=branch%3Amain)
+[![Release](https://img.shields.io/github/v/release/jukey17/HardcoreResetCycle?label=release)](https://github.com/jukey17/HardcoreResetCycle/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/jukey17/HardcoreResetCycle/total)](https://github.com/jukey17/HardcoreResetCycle/releases)
+[![Paper 26.1.2+](https://img.shields.io/badge/Paper-26.1.2%2B-blue)](https://papermc.io/downloads/paper)
+[![Java 25](https://img.shields.io/badge/Java-25-orange)](https://adoptium.net/temurin/releases/?version=25)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-全滅ルールのあいだは、死んだ人は生き残っている人を観戦できます。
+A [Paper](https://papermc.io/) plugin that lets a hardcore server start over in a new world after every death.
 
-## 必要なもの
+1. When a participant dies, the plugin announces who died and how, counts down, disconnects everyone and stops the server.
+2. On the next start, before the server opens the world, the finished world is moved to `hardcore-archives/`.
+3. The next run begins in a new world.
 
-- Paper 26.1.2 以降と Java 25。Spigot と Folia では動きません。
-- サーバーが止まったら起動し直す仕組み（下の手順3）。
+While the run ends only once everyone has died, dead players can spectate the survivors.
 
-## 導入
+## Requirements
 
-ワールドを置き換えるプラグインなので、すでに遊んでいるワールドがあるときは、先にバックアップを取ってください。
+- Paper 26.1.2 or later and Java 25. Spigot and Folia are not supported.
+  Tested on Paper 26.1.2, 26.3 and 26.4.1.
+- Something that starts the server again after it stops (step 3 below).
 
-1. [Releases](https://github.com/jukey17/HardcoreResetCycle/releases/latest) から `HardcoreResetCycle-<バージョン>.jar` をダウンロードし、サーバーの `plugins/` に置きます。
-2. `server.properties` で `hardcore=true` にします。`level-seed` を空にすると毎回違うワールド、値を入れると毎回同じシードのワールドになります。
-3. サーバーが止まったら、また起動するようにします。Docker の `restart: always`、systemd の `Restart=always`、ホスティングの自動再起動、または次のような起動スクリプトを使います。
+## Installation
+
+This plugin replaces the world. If you already have a world you care about, back it up first.
+
+1. Download `HardcoreResetCycle-<version>.jar` from [Releases](https://github.com/jukey17/HardcoreResetCycle/releases/latest) and put it in the server's `plugins/` directory.
+2. Set `hardcore=true` in `server.properties`. Leave `level-seed` empty for a different world every time, or set it to get the same seed every time.
+3. Make sure the server starts again after it stops. Use `restart: always` in Docker, `Restart=always` in systemd, your host's automatic restart, or a start script like this one:
 
    ```bash
    #!/usr/bin/env bash
    while true; do
      java -Xmx4G -jar paper.jar --nogui
-     echo "10秒後に起動し直します。やめるには Ctrl+C を押してください"
+     echo "Restarting in 10 seconds. Press Ctrl+C to cancel."
      sleep 10
    done
    ```
 
-4. サーバーを起動します。ログに `run 1 starts` と出れば動いています。導入した時点のワールドが1回目になります。
-5. 告知を日本語にするときは、`plugins/HardcoreResetCycle/config.yml` の `language` を `ja` にして起動し直します。
+4. Start the server. The plugin is working when the log shows `run 1 starts`. The world that exists at this point becomes the first run.
+5. Messages are in English by default. For Japanese, set `language` to `ja` in `plugins/HardcoreResetCycle/config.yml` and restart.
 
-## 設定
+## Configuration
 
-`plugins/HardcoreResetCycle/config.yml` にあり、起動時に読みます。値に誤りがあるときは、エラーを出して、直すまで誰も参加させません。
+The settings are in `plugins/HardcoreResetCycle/config.yml` and are read when the server starts. If a value is invalid, the plugin logs an error and nobody can join until it is fixed.
 
-| 項目 | 既定値 | 内容 |
+| Setting | Default | Description |
 | --- | --- | --- |
-| `language` | `en` | `lang/` にある文章のファイル。`en` と `ja` が付属し、書き換えられます |
-| `rule` | `first-death-until-end` | `first-death`: 1人の死亡でリセット。`all-dead`: 参加者全員の死亡でリセット。`first-death-until-end`: 誰かがエンドに入るまでは1人、入ったあとは全員 |
-| `countdown-seconds` | `10` | リセットまでの秒数（0〜300） |
-| `after-reset` | `stop` | `stop`: サーバーを止める。`restart`: Paper に設定した再起動スクリプトを使う。上の起動し直す仕組みと `restart` を一緒に使うと、サーバーが二重に起動します |
-| `archive.directory` | `hardcore-archives` | 終わったワールドの置き場。ワールドと同じディスクに置きます |
-| `archive.keep` | `-1` | 残す数。`-1` はすべて残します。0以上にすると、超えた分の古いワールドを**削除**します |
-| `carry-over` | `datapacks` | 新しいワールドへ写すもの。ワールドのディレクトリからの相対パス |
-| `new-world-commands` | なし | 新しい回の最初に1度だけ実行するコマンド。ゲームルールの設定などに使います |
+| `language` | `en` | The message file in `lang/`. `en` and `ja` are included and can be edited |
+| `rule` | `first-death-until-end` | `first-death`: reset when one participant dies. `all-dead`: reset when every participant has died. `first-death-until-end`: one death until anyone enters the End, everyone from then on |
+| `countdown-seconds` | `10` | Seconds until the reset (0 to 300) |
+| `after-reset` | `stop` | `stop`: stop the server. `restart`: use the restart script configured in Paper. Do not combine `restart` with the automatic restart from step 3, or two servers will run |
+| `archive.directory` | `hardcore-archives` | Where finished worlds go. Must be on the same disk as the world |
+| `archive.keep` | `-1` | How many finished worlds to keep. `-1` keeps all of them. With 0 or more, older worlds beyond that number are **deleted** |
+| `carry-over` | `datapacks` | What to copy to the new world, as paths relative to the world directory |
+| `new-world-commands` | none | Commands to run once at the start of each new run, for example to set game rules |
 
-既定ではワールドがたまり続けるので、ディスクの空きに注意してください。
+By default, finished worlds keep accumulating, so watch your free disk space.
 
-## コマンドと権限
+## Commands and permissions
 
-| コマンド | 権限 | 既定 | 内容 |
+| Command | Permission | Default | Description |
 | --- | --- | --- | --- |
-| `/hardcore` | `hardcoreresetcycle.status` | 全員 | 回の状態を表示します |
-| `/hardcore reset confirm` | `hardcoreresetcycle.reset` | OP | 誰も死んでいなくても、回を終わらせてリセットします |
-| | `hardcoreresetcycle.exempt` | なし | この権限を持つ人は、参加者にも死亡者にも数えません。運営用です。OPにも、付けない限り適用されません |
+| `/hardcore` | `hardcoreresetcycle.status` | Everyone | Shows the state of the run |
+| `/hardcore reset confirm` | `hardcoreresetcycle.reset` | OP | Ends the run and resets, even if nobody has died |
+| | `hardcoreresetcycle.exempt` | Nobody | Players with this permission count neither as participants nor as deaths. Meant for staff. OPs do not have it unless you grant it |
 
-## 知っておくこと
+## Good to know
 
-- その回に1度でも入った人が参加者です。ログアウト中の人も数えるので、全滅ルールのときに戻って来ない人がいると、リセットは起きません。そのときは `/hardcore reset confirm` を使います。
-- 持ち物、進捗、統計、スコアボード、ゲームルールはワールドと一緒に新しくなります。ホワイトリスト、OP、BANは残ります。
-- ほかのプラグインが作ったワールドも、Paper 26.1以降はワールドのディレクトリの中にあり、一緒にアーカイブへ移ります。残すものは `carry-over` に書きます。書いていないものがあると、起動時に警告が出ます。
-- ほかのプラグインが `plugins/` に保存しているデータ（所持金、保護した土地など）は消しません。
-- `dimensions/minecraft/<名前>/paper-world.yml` の設定は引き継がれません。`config/paper-world-defaults.yml` に書いてください。
-- 移動や削除の対象は、このプラグインの記録があり、終わった回と一致するワールドだけです。ワールドがシンボリックリンクのときや、アーカイブの置き場が別のディスクのときは、何も動かさずにエラーを出し、誰も参加させません。
-- 終わったワールドをアーカイブから戻して起動すると、誰も参加できません。続きを遊ぶときは、サーバーを止めて、ワールドの中の `hardcore_reset_cycle/` を消してから起動します。
+- Everyone who has joined at least once during a run is a participant, even while offline. When everyone has to die, a player who never comes back prevents the reset. Use `/hardcore reset confirm` in that case.
+- Inventories, advancements, statistics, scoreboards and game rules start fresh with the world. The whitelist, OPs and bans are kept.
+- Since Paper 26.1, worlds created by other plugins are also inside the world directory and are archived with it. List the ones to keep in `carry-over`. A warning is logged at startup about any that are not listed.
+- Data that other plugins store in `plugins/`, such as balances and land claims, is not deleted.
+- Settings in `dimensions/minecraft/<name>/paper-world.yml` are not carried over. Put them in `config/paper-world-defaults.yml`.
+- Only worlds that have this plugin's record and match the finished run are moved or deleted. If the world is a symbolic link or the archive directory is on another disk, the plugin moves nothing, logs an error and lets nobody join.
+- If you restore a finished world from the archive and start it, nobody can join. To continue playing it, stop the server, delete `hardcore_reset_cycle/` inside the world, and start again.
 
-## ビルド
+## Building
 
-Java 25 で、次を実行します。`build/libs/` にjarができます。
+With Java 25, run the following. The jar is written to `build/libs/`.
 
 ```bash
 ./gradlew build
 ```
 
-## リリース
+## Releasing
 
-`gradle.properties` の `version` を新しいバージョンにして、`main` に入れます。
+Set `version` in `gradle.properties` to the new version and merge it into `main`.
 
-GitHub Actionsがテストとビルドを行い、`v0.1.0` のようなタグを作って、jarとそのSHA-256を付けたReleaseを公開します。同じバージョンのタグがすでにあるときや、テストに失敗したときは公開しません。`0.2.0-beta.1` のようにハイフンの付いたバージョンは、プレリリースになります。
+GitHub Actions then runs the tests and the build, creates a tag such as `v0.1.0`, and publishes a release with the jar and its SHA-256. Nothing is published if the version already has a tag or the tests fail. A version with a hyphen, such as `0.2.0-beta.1`, becomes a pre-release.
 
-## ライセンス
+## License
 
 [MIT License](LICENSE)
