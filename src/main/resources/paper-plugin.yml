@@ -1,0 +1,16 @@
+name: HardcoreResetCycle
+version: '${version}'
+main: io.github.jukey17.hardcoreresetcycle.HardcoreResetPlugin
+bootstrapper: io.github.jukey17.hardcoreresetcycle.ResetBootstrap
+api-version: '26.1'
+description: Ends a hardcore run when its players die, archives the world and starts again in a new one.
+permissions:
+  hardcoreresetcycle.status:
+    description: Shows the state of the run with /hardcore.
+    default: true
+  hardcoreresetcycle.reset:
+    description: Ends the run with /hardcore reset confirm.
+    default: op
+  hardcoreresetcycle.exempt:
+    description: Neither counts as a participant nor ends a run by dying. For staff.
+    default: false

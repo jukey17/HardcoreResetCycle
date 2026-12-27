@@ -1,0 +1,36 @@
+# Changes take effect when the server starts.
+
+# The file in lang/ with the messages: en or ja. The files can be edited.
+language: en
+
+# When the run ends and the world is reset:
+#   first-death            as soon as one participant dies
+#   all-dead               when every participant has died
+#   first-death-until-end  first-death until anyone enters the End, all-dead from then on
+# Everyone who has joined during the run is a participant, also while offline.
+rule: first-death-until-end
+
+# Seconds between the decision and the reset, 0 to 300.
+countdown-seconds: 10
+
+# How the server comes back after the reset was requested. The world is replaced while the server starts.
+#   stop     stop the server; a start script with a loop, systemd, Docker or a hosting panel starts it again
+#   restart  use the restart script configured in Paper. Do not combine it with a loop: two servers would run.
+after-reset: stop
+
+archive:
+  # Finished worlds are moved here. Relative to the server directory; must be on the same disk as the world.
+  directory: hardcore-archives
+  # How many finished worlds to keep. Older ones are DELETED. -1 keeps all of them, 0 keeps none.
+  keep: -1
+
+# Copied from the finished world to the new one, relative to the world directory. Everything else starts fresh.
+# Worlds of other plugins are inside the world directory too, for example dimensions/minecraft/lobby.
+# The overworld, the Nether and the End cannot be listed. Put Paper's settings for them in
+# config/paper-world-defaults.yml, because their paper-world.yml is replaced too.
+carry-over:
+  - datapacks
+
+# Console commands, without the slash, to run once in every new world, for example game rules:
+#   - gamerule players_sleeping_percentage 1
+new-world-commands: []
