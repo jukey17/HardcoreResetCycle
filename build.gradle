@@ -37,3 +37,9 @@ test {
 		exceptionFormat = 'full'
 	}
 }
+
+jar {
+	from(file('LICENSE')) {
+		into 'META-INF'
+	}
+}

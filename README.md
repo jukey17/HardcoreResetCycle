@@ -75,3 +75,7 @@ Java 25 と Gradle 9.1 以降で、次を実行します。`build/libs/` にjar�
 ```bash
 gradle build
 ```
+
+## ライセンス
+
+[MIT License](LICENSE)
